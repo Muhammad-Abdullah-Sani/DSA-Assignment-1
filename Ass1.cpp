@@ -1,5 +1,6 @@
 #include <iostream>
 #include <string>
+#include <cstdlib>
 using namespace std;
 
 class Stack
@@ -15,16 +16,30 @@ public:
 
     void push(string x)
     {
+        if (top >= 199)
+        {
+            cerr << "Syntax error" << endl;
+            exit(1);
+        }
         arr[++top] = x;
     }
 
     string pop()
     {
+        if (top == -1)
+        {
+            cerr << "Logical error" << endl;
+            exit(3);
+        }
         return arr[top--];
     }
 
     string peek()
     {
+        if (top == -1)
+        {
+            return "";
+        }
         return arr[top];
     }
 
@@ -42,13 +57,17 @@ public:
 int precedence(string op)
 {
     if (op == "*" || op == "/")
+    {
         return 2;
+    }
     if (op == "+" || op == "-")
+    {
         return 1;
+    }
     return 0;
 }
 
-bool isdigit(char ch)
+bool isdigit2(char ch)
 {
     return ch >= '0' && ch <= '9';
 }
@@ -62,7 +81,7 @@ bool isletter(char ch)
 
 bool isnamechar(char ch)
 {
-    return isletter(ch) || isdigit(ch);
+    return isletter(ch) || isdigit2(ch);
 }
 
 bool isopen(char ch)
@@ -87,7 +106,9 @@ int findvar(string names[], int count, string name)
     for (int i = 0; i < count; i++)
     {
         if (names[i] == name)
+        {
             return i;
+        }
     }
     return -1;
 }
@@ -99,11 +120,12 @@ int main()
 
     Stack ops;
     Stack postfix;
-    Stack brackets;
 
     string names[100];
     int values[100];
     int varcount = 0;
+
+    int expect = 0;
 
     for (int i = 0; i < exp.length(); i++)
     {
@@ -112,19 +134,33 @@ int main()
             continue;
         }
 
-        if (isdigit(exp[i]))
+        if (isdigit2(exp[i]))
         {
+            if (expect == 1)
+            {
+                cerr << "Syntax error" << endl;
+                return 1;
+            }
+
             string num = "";
-            while (i < exp.length() && isdigit(exp[i]))
+            while (i < exp.length() && isdigit2(exp[i]))
             {
                 num += exp[i];
                 i++;
             }
             i--;
+
             postfix.push(num);
+            expect = 1;
         }
         else if (isletter(exp[i]))
         {
+            if (expect == 1)
+            {
+                cerr << "Syntax error" << endl;
+                return 1;
+            }
+
             string name = "";
             while (i < exp.length() && isnamechar(exp[i]))
             {
@@ -140,33 +176,69 @@ int main()
                 names[varcount] = name;
                 varcount++;
             }
+
+            expect = 1;
         }
         else if (isopen(exp[i]))
         {
-            string temp = "";
-            temp += exp[i];
-
-            ops.push(temp);
-            brackets.push(temp);
-        }
-        else if (isclose(exp[i]))
-        {
-            if (brackets.empty() || !matched(brackets.peek()[0], exp[i]))
+            if (expect == 1)
             {
                 cerr << "Syntax error" << endl;
                 return 1;
             }
 
-            while (!ops.empty() && !isopen(ops.peek()[0]))
+            string temp = "";
+            temp += exp[i];
+            ops.push(temp);
+            expect = 0;
+        }
+        else if (isclose(exp[i]))
+        {
+            if (expect == 0)
             {
-                postfix.push(ops.pop());
+                cerr << "Syntax error" << endl;
+                return 1;
             }
 
-            ops.pop();
-            brackets.pop();
+            bool found = false;
+
+            while (!ops.empty())
+            {
+                string top = ops.peek();
+
+                if (isopen(top[0]))
+                {
+                    if (!matched(top[0], exp[i]))
+                    {
+                        cerr << "Syntax error" << endl;
+                        return 1;
+                    }
+                    ops.pop();
+                    found = true;
+                    break;
+                }
+                else
+                {
+                    postfix.push(ops.pop());
+                }
+            }
+
+            if (!found)
+            {
+                cerr << "Syntax error" << endl;
+                return 1;
+            }
+
+            expect = 1;
         }
         else if (exp[i] == '+' || exp[i] == '-' || exp[i] == '*' || exp[i] == '/')
         {
+            if (expect == 0)
+            {
+                cerr << "Syntax error" << endl;
+                return 1;
+            }
+
             string op = "";
             op += exp[i];
 
@@ -177,6 +249,7 @@ int main()
             }
 
             ops.push(op);
+            expect = 0;
         }
         else
         {
@@ -185,7 +258,7 @@ int main()
         }
     }
 
-    if (!brackets.empty())
+    if (expect == 0)
     {
         cerr << "Syntax error" << endl;
         return 1;
@@ -193,6 +266,11 @@ int main()
 
     while (!ops.empty())
     {
+        if (isopen(ops.peek()[0]))
+        {
+            cerr << "Syntax error" << endl;
+            return 1;
+        }
         postfix.push(ops.pop());
     }
 
@@ -200,9 +278,19 @@ int main()
     int postcount = postfix.size();
 
     for (int i = postcount - 1; i >= 0; i--)
+        {
+            post[i] = postfix.pop();
+        }
+
+    for (int i = 0; i < postcount; i++)
     {
-        post[i] = postfix.pop();
+        if (i != 0)
+        {
+            cout << " ";
+        }
+        cout << post[i];
     }
+    cout << endl;
 
     for (int i = 0; i < varcount; i++)
     {
@@ -210,21 +298,13 @@ int main()
         cin >> values[i];
     }
 
-    for (int i = 0; i < postcount; i++)
-    {
-        if (i != 0)
-            cerr << " ";
-        cerr << post[i];
-    }
-    cerr << endl;
-
     Stack eval;
 
     for (int i = 0; i < postcount; i++)
     {
         string t = post[i];
 
-        if (isdigit(t[0]))
+        if (isdigit2(t[0]))
         {
             eval.push(t);
         }
@@ -246,11 +326,17 @@ int main()
             int ans = 0;
 
             if (t == "+")
+            {
                 ans = a + b;
+            }
             else if (t == "-")
+            {
                 ans = a - b;
+            }
             else if (t == "*")
+            {
                 ans = a * b;
+            }
             else if (t == "/")
             {
                 if (b == 0)
